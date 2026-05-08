@@ -3,6 +3,7 @@ import { memo } from 'react'
 import { Link } from 'react-router-dom'
 import { useFavorites } from '../hooks/useFavorites'
 import { useMovieDetails } from '../hooks/useMovies'
+import { usePreferences } from '../hooks/usePreferences'
 import type { ApiMovieSummary } from '../types/movie'
 import { PosterImage } from './PosterImage'
 
@@ -13,6 +14,7 @@ type MovieCardProps = {
 export const MovieCard = memo(function MovieCard({ movie }: MovieCardProps) {
   const { data } = useMovieDetails(movie.imdbID)
   const { isFavorite, toggleFavorite } = useFavorites()
+  const { t } = usePreferences()
   const favorited = isFavorite(movie.imdbID)
 
   return (
@@ -20,10 +22,12 @@ export const MovieCard = memo(function MovieCard({ movie }: MovieCardProps) {
       <PosterImage title={movie.Title} poster={movie.Poster} />
       <div className="movie-footer">
         <h2>{movie.Title}</h2>
-        <p className="director">Director: {data?.Director && data.Director !== 'N/A' ? data.Director : 'Loading...'}</p>
+        <p className="director">
+          {t('director')}: {data?.Director && data.Director !== 'N/A' ? data.Director : t('loading')}
+        </p>
         <div className="action-row">
           <Link className="open-button" to={`/movie/${movie.imdbID}`}>
-            Open
+            {t('open')}
           </Link>
           <button
             className={`favorite-button ${favorited ? 'is-active' : ''}`}

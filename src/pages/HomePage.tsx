@@ -6,50 +6,63 @@ import { Layout } from '../components/Layout'
 import { MovieGrid } from '../components/MovieGrid'
 import { MovieGridSkeleton } from '../components/MovieGridSkeleton'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
-import { defaultMovieTitles, useDefaultMovies, useMovieSearchPages } from '../hooks/useMovies'
+import { movieCategories, useMovieSearchPages } from '../hooks/useMovies'
+import { usePreferences } from '../hooks/usePreferences'
+import type { ApiMovieSummary } from '../types/movie'
 
-const INITIAL_VISIBLE_DEFAULTS = 8
-const DEFAULT_VIEW_MORE_STEP = 4
+function dedupeMovies(movies: ApiMovieSummary[]) {
+  return Array.from(new Map(movies.map((movie) => [movie.imdbID, movie])).values())
+}
 
 export function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const { t } = usePreferences()
   const [searchValue, setSearchValue] = useState(searchParams.get('q') ?? '')
   const [searchPageCount, setSearchPageCount] = useState(1)
-  const [defaultLimit, setDefaultLimit] = useState(INITIAL_VISIBLE_DEFAULTS)
+  const [categoryPageCount, setCategoryPageCount] = useState(1)
+  const [selectedCategoryId, setSelectedCategoryId] = useState(searchParams.get('category') ?? movieCategories[1].id)
   const debouncedSearch = useDebouncedValue(searchValue.trim())
   const hasSearch = debouncedSearch.length >= 3
+  const selectedCategory = movieCategories.find((category) => category.id === selectedCategoryId) ?? movieCategories[1]
   const searchQueries = useMovieSearchPages(debouncedSearch, searchPageCount)
-  const defaultQueries = useDefaultMovies(defaultLimit)
-  const defaultMovies = defaultQueries.flatMap((query) => (query.data ? [query.data] : []))
-  const defaultLoading = defaultQueries.some((query) => query.isLoading)
-  const defaultError = defaultQueries.find((query) => query.isError)?.error
-  const searchResults = searchQueries.flatMap((query) => query.data?.Search ?? [])
+  const categoryQueries = useMovieSearchPages(selectedCategory.query, categoryPageCount)
+  const searchResults = dedupeMovies(searchQueries.flatMap((query) => query.data?.Search ?? []))
+  const categoryResults = dedupeMovies(categoryQueries.flatMap((query) => query.data?.Search ?? []))
   const totalSearchResults = Number(searchQueries[0]?.data?.totalResults ?? 0)
+  const totalCategoryResults = Number(categoryQueries[0]?.data?.totalResults ?? 0)
   const searchHasMore = hasSearch && searchResults.length < totalSearchResults
-  const defaultHasMore = !hasSearch && defaultLimit < defaultMovieTitles.length
-  const movies = hasSearch ? searchResults : defaultMovies
-  const isLoading = hasSearch ? searchQueries.some((query) => query.isLoading) && searchResults.length === 0 : defaultLoading
+  const categoryHasMore = !hasSearch && categoryResults.length < totalCategoryResults
+  const movies = hasSearch ? searchResults : categoryResults
+  const isLoading = hasSearch
+    ? searchQueries.some((query) => query.isLoading) && searchResults.length === 0
+    : categoryQueries.some((query) => query.isLoading) && categoryResults.length === 0
   const isViewMoreLoading = hasSearch
     ? searchQueries.some((query) => query.isFetching) && searchResults.length > 0
-    : defaultLoading
-  const error = hasSearch ? searchQueries.find((query) => query.isError)?.error : defaultError
+    : categoryQueries.some((query) => query.isFetching) && categoryResults.length > 0
+  const error = hasSearch ? searchQueries.find((query) => query.isError)?.error : categoryQueries.find((query) => query.isError)?.error
 
   useEffect(() => {
-    if (searchValue.trim()) {
-      setSearchParams({ q: searchValue.trim() }, { replace: true })
-    } else {
-      setSearchParams({}, { replace: true })
-    }
-  }, [searchValue, setSearchParams])
+    const nextParams: Record<string, string> = {}
 
-  const heading = hasSearch ? `Results for "${debouncedSearch}"` : 'Popular anime movies'
+    if (searchValue.trim()) {
+      nextParams.q = searchValue.trim()
+    }
+
+    if (selectedCategoryId !== movieCategories[1].id) {
+      nextParams.category = selectedCategoryId
+    }
+
+    setSearchParams(nextParams, { replace: true })
+  }, [searchValue, selectedCategoryId, setSearchParams])
+
+  const heading = hasSearch ? `${t('resultsFor')} "${debouncedSearch}"` : t(selectedCategory.labelKey)
   const helperText = useMemo(() => {
     if (hasSearch) {
-      return totalSearchResults ? `${totalSearchResults} OMDB results found.` : 'Live OMDB search with cached detail lookups.'
+      return totalSearchResults ? `${totalSearchResults} ${t('resultsFound')}` : t('liveSearch')
     }
 
-    return `${defaultMovies.length} of ${defaultMovieTitles.length} curated movies loaded.`
-  }, [defaultMovies.length, hasSearch, totalSearchResults])
+    return totalCategoryResults ? `${categoryResults.length} / ${totalCategoryResults}. ${t('categoryFeed')}` : t('categoryFeed')
+  }, [categoryResults.length, hasSearch, t, totalCategoryResults, totalSearchResults])
 
   const handleViewMore = () => {
     if (hasSearch) {
@@ -57,7 +70,7 @@ export function HomePage() {
       return
     }
 
-    setDefaultLimit((limit) => Math.min(limit + DEFAULT_VIEW_MORE_STEP, defaultMovieTitles.length))
+    setCategoryPageCount((page) => page + 1)
   }
 
   const handleSearchChange = (value: string) => {
@@ -70,14 +83,32 @@ export function HomePage() {
       <section className="content-section" aria-labelledby="movies-heading">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">Browse</p>
+            <p className="eyebrow">{t('browse')}</p>
             <h1 id="movies-heading">{heading}</h1>
           </div>
           <p>{helperText}</p>
         </div>
 
+        {!hasSearch && (
+          <div className="category-bar" aria-label={t('categories')}>
+            {movieCategories.map((category) => (
+              <button
+                className={`category-chip ${selectedCategory.id === category.id ? 'is-active' : ''}`}
+                key={category.id}
+                type="button"
+                onClick={() => {
+                  setSelectedCategoryId(category.id)
+                  setCategoryPageCount(1)
+                }}
+              >
+                {t(category.labelKey)}
+              </button>
+            ))}
+          </div>
+        )}
+
         {debouncedSearch.length > 0 && debouncedSearch.length < 3 && (
-          <EmptyState title="Keep typing" message="Search starts when you enter at least 3 characters." />
+          <EmptyState title={t('keepTyping')} message={t('searchStarts')} />
         )}
 
         {isLoading && <MovieGridSkeleton />}
@@ -88,25 +119,26 @@ export function HomePage() {
             onRetry={() =>
               hasSearch
                 ? searchQueries.forEach((query) => query.refetch())
-                : defaultQueries.forEach((query) => query.refetch())
+                : categoryQueries.forEach((query) => query.refetch())
             }
           />
         )}
 
         {!isLoading && !error && debouncedSearch.length >= 3 && movies.length === 0 && (
-          <EmptyState title="No results found" message="Try a different title, year, or shorter phrase." />
+          <EmptyState title={t('noResults')} message={t('noResultsMessage')} />
         )}
 
         {!isLoading && !error && movies.length > 0 && (
           <>
             <MovieGrid movies={movies} />
-            {(searchHasMore || defaultHasMore) && (
+            {(searchHasMore || categoryHasMore) && (
               <div className="view-more-wrap">
                 <button className="view-more-button" type="button" onClick={handleViewMore} disabled={isViewMoreLoading}>
-                  {isViewMoreLoading ? 'Loading...' : 'View more'}
+                  {isViewMoreLoading ? t('loading') : t('showMore')}
                 </button>
               </div>
             )}
+            {!searchHasMore && !categoryHasMore && <p className="end-of-results">{t('noMoreResults')}</p>}
           </>
         )}
       </section>

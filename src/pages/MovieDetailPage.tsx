@@ -7,12 +7,14 @@ import { MovieComments } from '../components/MovieComments'
 import { PosterImage } from '../components/PosterImage'
 import { useFavorites } from '../hooks/useFavorites'
 import { useMovieDetails } from '../hooks/useMovies'
+import { usePreferences } from '../hooks/usePreferences'
 
 export function MovieDetailPage() {
   const { imdbId } = useParams()
   const navigate = useNavigate()
   const { data: movie, isLoading, error, refetch } = useMovieDetails(imdbId)
   const { isFavorite, toggleFavorite } = useFavorites()
+  const { t } = usePreferences()
   const favorited = imdbId ? isFavorite(imdbId) : false
   const genres = movie?.Genre && movie.Genre !== 'N/A' ? movie.Genre.split(', ') : []
 
@@ -21,7 +23,7 @@ export function MovieDetailPage() {
       <section className="detail-section">
         <button className="back-button" type="button" onClick={() => navigate(-1)}>
           <ArrowLeft size={19} aria-hidden="true" />
-          Back
+          {t('back')}
         </button>
 
         {isLoading && <DetailSkeleton />}
@@ -61,7 +63,7 @@ export function MovieDetailPage() {
 
                 <dl className="detail-list">
                   <div>
-                    <dt>Director</dt>
+                  <dt>{t('director')}</dt>
                     <dd>{movie.Director}</dd>
                   </div>
                   <div>
@@ -80,7 +82,7 @@ export function MovieDetailPage() {
                   onClick={() => imdbId && toggleFavorite(imdbId, movie.Title)}
                 >
                   <Heart size={20} aria-hidden="true" fill={favorited ? 'currentColor' : 'none'} />
-                  {favorited ? 'Remove from favorites' : 'Add to favorites'}
+                  {favorited ? t('removeFavorites') : t('addFavorites')}
                 </button>
               </div>
             </article>

@@ -1,5 +1,22 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { fetchMovieByTitle, fetchMovieDetails, fetchMovies } from '../api/omdb'
+import type { TranslationKey } from '../context/preferences'
+
+export type MovieCategory = {
+  id: string
+  labelKey: TranslationKey
+  query: string
+}
+
+export const movieCategories: MovieCategory[] = [
+  { id: 'all', labelKey: 'all', query: 'movie' },
+  { id: 'animation', labelKey: 'animation', query: 'animation' },
+  { id: 'action', labelKey: 'action', query: 'action' },
+  { id: 'drama', labelKey: 'drama', query: 'drama' },
+  { id: 'comedy', labelKey: 'comedy', query: 'comedy' },
+  { id: 'horror', labelKey: 'horror', query: 'horror' },
+  { id: 'sci-fi', labelKey: 'sciFi', query: 'sci-fi' },
+]
 
 export const defaultMovieTitles = [
   'Spirited Away',

@@ -1,7 +1,7 @@
 import type { ApiMovieDetails, SearchResponse } from '../types/movie'
 
-const API_KEY = '4cf36beb'
-const API_URL = 'http://www.omdbapi.com/'
+const API_KEY = import.meta.env.VITE_OMDB_API_KEY || '4cf36beb'
+const API_URL = 'https://www.omdbapi.com/'
 
 function apiUrl(params: Record<string, string>) {
   const searchParams = new URLSearchParams({ apikey: API_KEY, ...params })
