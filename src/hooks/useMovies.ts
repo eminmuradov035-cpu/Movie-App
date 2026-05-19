@@ -8,8 +8,10 @@ export type MovieCategory = {
   query: string
 }
 
+export const DEFAULT_CATEGORY_ID = 'all'
+
 export const movieCategories: MovieCategory[] = [
-  { id: 'all', labelKey: 'all', query: 'movie' },
+  { id: DEFAULT_CATEGORY_ID, labelKey: 'all', query: 'movie' },
   { id: 'animation', labelKey: 'animation', query: 'animation' },
   { id: 'action', labelKey: 'action', query: 'action' },
   { id: 'drama', labelKey: 'drama', query: 'drama' },
@@ -45,7 +47,7 @@ export function useMovieSearch(searchTerm: string, page: number) {
   })
 }
 
-export function useMovieSearchPages(searchTerm: string, pageCount: number) {
+export function useMovieSearchPages(searchTerm: string, pageCount: number, minLength = 3) {
   return useQueries({
     queries: Array.from({ length: pageCount }, (_, index) => {
       const page = index + 1
@@ -53,7 +55,7 @@ export function useMovieSearchPages(searchTerm: string, pageCount: number) {
       return {
         queryKey: ['movies', 'search', searchTerm, page],
         queryFn: () => fetchMovies(searchTerm, page),
-        enabled: searchTerm.length >= 3,
+        enabled: searchTerm.trim().length >= minLength,
       }
     }),
   })

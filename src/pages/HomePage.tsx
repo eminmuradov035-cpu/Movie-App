@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
@@ -6,7 +6,8 @@ import { Layout } from '../components/Layout'
 import { MovieGrid } from '../components/MovieGrid'
 import { MovieGridSkeleton } from '../components/MovieGridSkeleton'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
-import { movieCategories, useMovieSearchPages } from '../hooks/useMovies'
+import { useInfiniteScroll } from '../hooks/useInfiniteScroll'
+import { DEFAULT_CATEGORY_ID, movieCategories, useMovieSearchPages } from '../hooks/useMovies'
 import { usePreferences } from '../hooks/usePreferences'
 import type { ApiMovieSummary } from '../types/movie'
 
@@ -20,12 +21,16 @@ export function HomePage() {
   const [searchValue, setSearchValue] = useState(searchParams.get('q') ?? '')
   const [searchPageCount, setSearchPageCount] = useState(1)
   const [categoryPageCount, setCategoryPageCount] = useState(1)
-  const [selectedCategoryId, setSelectedCategoryId] = useState(searchParams.get('category') ?? movieCategories[1].id)
+  const [selectedCategoryId, setSelectedCategoryId] = useState(
+    searchParams.get('category') ?? DEFAULT_CATEGORY_ID,
+  )
   const debouncedSearch = useDebouncedValue(searchValue.trim())
   const hasSearch = debouncedSearch.length >= 3
-  const selectedCategory = movieCategories.find((category) => category.id === selectedCategoryId) ?? movieCategories[1]
-  const searchQueries = useMovieSearchPages(debouncedSearch, searchPageCount)
-  const categoryQueries = useMovieSearchPages(selectedCategory.query, categoryPageCount)
+  const selectedCategory =
+    movieCategories.find((category) => category.id === selectedCategoryId) ??
+    movieCategories.find((category) => category.id === DEFAULT_CATEGORY_ID)!
+  const searchQueries = useMovieSearchPages(debouncedSearch, searchPageCount, 3)
+  const categoryQueries = useMovieSearchPages(selectedCategory.query, categoryPageCount, 1)
   const searchResults = dedupeMovies(searchQueries.flatMap((query) => query.data?.Search ?? []))
   const categoryResults = dedupeMovies(categoryQueries.flatMap((query) => query.data?.Search ?? []))
   const totalSearchResults = Number(searchQueries[0]?.data?.totalResults ?? 0)
@@ -36,10 +41,27 @@ export function HomePage() {
   const isLoading = hasSearch
     ? searchQueries.some((query) => query.isLoading) && searchResults.length === 0
     : categoryQueries.some((query) => query.isLoading) && categoryResults.length === 0
-  const isViewMoreLoading = hasSearch
+  const isFetchingMore = hasSearch
     ? searchQueries.some((query) => query.isFetching) && searchResults.length > 0
     : categoryQueries.some((query) => query.isFetching) && categoryResults.length > 0
   const error = hasSearch ? searchQueries.find((query) => query.isError)?.error : categoryQueries.find((query) => query.isError)?.error
+  const hasMore = hasSearch ? searchHasMore : categoryHasMore
+
+  const loadMore = useCallback(() => {
+    if (hasSearch) {
+      setSearchPageCount((page) => page + 1)
+      return
+    }
+
+    setCategoryPageCount((page) => page + 1)
+  }, [hasSearch])
+
+  const sentinelRef = useInfiniteScroll({
+    enabled: movies.length > 0 && !error,
+    hasMore,
+    isLoading: isFetchingMore,
+    onLoadMore: loadMore,
+  })
 
   useEffect(() => {
     const nextParams: Record<string, string> = {}
@@ -48,7 +70,7 @@ export function HomePage() {
       nextParams.q = searchValue.trim()
     }
 
-    if (selectedCategoryId !== movieCategories[1].id) {
+    if (selectedCategoryId !== DEFAULT_CATEGORY_ID) {
       nextParams.category = selectedCategoryId
     }
 
@@ -63,15 +85,6 @@ export function HomePage() {
 
     return totalCategoryResults ? `${categoryResults.length} / ${totalCategoryResults}. ${t('categoryFeed')}` : t('categoryFeed')
   }, [categoryResults.length, hasSearch, t, totalCategoryResults, totalSearchResults])
-
-  const handleViewMore = () => {
-    if (hasSearch) {
-      setSearchPageCount((page) => page + 1)
-      return
-    }
-
-    setCategoryPageCount((page) => page + 1)
-  }
 
   const handleSearchChange = (value: string) => {
     setSearchPageCount(1)
@@ -131,14 +144,9 @@ export function HomePage() {
         {!isLoading && !error && movies.length > 0 && (
           <>
             <MovieGrid movies={movies} />
-            {(searchHasMore || categoryHasMore) && (
-              <div className="view-more-wrap">
-                <button className="view-more-button" type="button" onClick={handleViewMore} disabled={isViewMoreLoading}>
-                  {isViewMoreLoading ? t('loading') : t('showMore')}
-                </button>
-              </div>
-            )}
-            {!searchHasMore && !categoryHasMore && <p className="end-of-results">{t('noMoreResults')}</p>}
+            <div ref={sentinelRef} className="infinite-scroll-sentinel" aria-hidden="true" />
+            {isFetchingMore && <p className="infinite-scroll-status">{t('loadingMore')}</p>}
+            {!hasMore && <p className="end-of-results">{t('noMoreResults')}</p>}
           </>
         )}
       </section>

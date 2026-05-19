@@ -1,11 +1,14 @@
-import { ArrowLeft, Clock3, Heart, Star } from 'lucide-react'
+import { ArrowLeft, Clock3, Heart, Play, Star } from 'lucide-react'
+import { useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { DetailSkeleton } from '../components/DetailSkeleton'
 import { ErrorState } from '../components/ErrorState'
 import { Layout } from '../components/Layout'
 import { MovieComments } from '../components/MovieComments'
 import { PosterImage } from '../components/PosterImage'
+import { TrailerPlayer } from '../components/TrailerPlayer'
 import { useFavorites } from '../hooks/useFavorites'
+import { useLocalizedMovieDetails, useMovieTrailer } from '../hooks/useMovieExtras'
 import { useMovieDetails } from '../hooks/useMovies'
 import { usePreferences } from '../hooks/usePreferences'
 
@@ -13,10 +16,26 @@ export function MovieDetailPage() {
   const { imdbId } = useParams()
   const navigate = useNavigate()
   const { data: movie, isLoading, error, refetch } = useMovieDetails(imdbId)
+  const { language, t } = usePreferences()
+  const { data: localized } = useLocalizedMovieDetails(imdbId, language)
+  const { data: trailer } = useMovieTrailer(imdbId, language, movie?.Title)
   const { isFavorite, toggleFavorite } = useFavorites()
-  const { t } = usePreferences()
   const favorited = imdbId ? isFavorite(imdbId) : false
-  const genres = movie?.Genre && movie.Genre !== 'N/A' ? movie.Genre.split(', ') : []
+
+  const displayTitle = localized?.title || movie?.Title || ''
+  const displayPlot = localized?.overview || movie?.Plot || ''
+  const displayRuntime = localized?.runtime ? `${localized.runtime} min` : movie?.Runtime
+  const genres = useMemo(() => {
+    if (localized?.genres?.length) {
+      return localized.genres
+    }
+
+    if (movie?.Genre && movie.Genre !== 'N/A') {
+      return movie.Genre.split(', ')
+    }
+
+    return []
+  }, [localized?.genres, movie?.Genre])
 
   return (
     <Layout showSearch={false}>
@@ -39,21 +58,24 @@ export function MovieDetailPage() {
           <>
             <article className="movie-detail">
               <div className="detail-poster">
-                <PosterImage title={movie.Title} poster={movie.Poster} />
+                <PosterImage title={displayTitle} poster={movie.Poster} />
               </div>
               <div className="detail-copy">
                 <p className="eyebrow">{movie.Year}</p>
-                <h1>{movie.Title}</h1>
+                <h1>{displayTitle}</h1>
+                {localized?.tagline && <p className="detail-tagline">{localized.tagline}</p>}
                 <div className="meta-row">
                   <span>
                     <Star size={18} aria-hidden="true" /> {movie.imdbRating}/10
                   </span>
-                  <span>
-                    <Clock3 size={18} aria-hidden="true" /> {movie.Runtime}
-                  </span>
+                  {displayRuntime && displayRuntime !== 'N/A' && (
+                    <span>
+                      <Clock3 size={18} aria-hidden="true" /> {displayRuntime}
+                    </span>
+                  )}
                   <span>{movie.Rated}</span>
                 </div>
-                <p className="plot">{movie.Plot}</p>
+                <p className="plot">{displayPlot}</p>
 
                 <div className="genre-row" aria-label="Genres">
                   {genres.map((genre) => (
@@ -63,15 +85,15 @@ export function MovieDetailPage() {
 
                 <dl className="detail-list">
                   <div>
-                  <dt>{t('director')}</dt>
+                    <dt>{t('director')}</dt>
                     <dd>{movie.Director}</dd>
                   </div>
                   <div>
-                    <dt>Actors</dt>
+                    <dt>{t('actors')}</dt>
                     <dd>{movie.Actors}</dd>
                   </div>
                   <div>
-                    <dt>Writers</dt>
+                    <dt>{t('writers')}</dt>
                     <dd>{movie.Writer}</dd>
                   </div>
                 </dl>
@@ -86,6 +108,23 @@ export function MovieDetailPage() {
                 </button>
               </div>
             </article>
+
+            <section className="trailer-section" aria-labelledby="trailer-heading">
+              <div className="trailer-heading">
+                <Play size={22} aria-hidden="true" />
+                <h2 id="trailer-heading">{t('trailer')}</h2>
+              </div>
+              {trailer?.embedUrl ? (
+                <TrailerPlayer embedUrl={trailer.embedUrl} title={trailer.name || `${displayTitle} trailer`} />
+              ) : trailer?.watchUrl ? (
+                <a className="open-button trailer-link" href={trailer.watchUrl} target="_blank" rel="noreferrer">
+                  <Play size={18} aria-hidden="true" />
+                  {t('watchTrailer')}
+                </a>
+              ) : (
+                <p className="trailer-empty">{t('noTrailer')}</p>
+              )}
+            </section>
 
             <MovieComments movieId={imdbId} />
           </>
